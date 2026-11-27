@@ -70,3 +70,16 @@ The sentiment measure is dictionary-based and relies on word frequencies, so it 
 The study uses historical U.S. 10-Q and 10-K MD&A disclosures, limiting direct generalization to other languages, disclosure regimes, document types, and modern information environments. Requiring at least three prior periodic filings to construct the standardized tone-change measure also reduces the usable sample and favors firms with sufficient filing history.
 
 Although the use of tone changes mitigates some dictionary problems, results still depend on the chosen word classification. The authors obtain broadly similar results with the Loughran-McDonald and Harvard General Inquirer lists, but differences remain for some tests. Market reactions also occur to the entire SEC filing, not only the MD&A, so the regressions cannot fully isolate the causal contribution of MD&A tone from all other information released in the filing.
+
+## Econometric specification and relevance to Paper 2 Comment 3
+
+### Fixed effects and identifying variation
+
+- Section 2.2 (manuscript pp. 18–20; PDF pp. 20–22) motivates tone changes rather than levels. Adjacent-filing correlations are 70%, 65%, and 68% for negative, positive, and differential tone, respectively. Persistent firm and industry vocabulary can distort levels. The current signal is centered and scaled against the same firm's filings over the preceding 400 days.
+- Table 5 (printed manuscript p. 55 in the uploaded draft) reports mean coefficients from 52 quarterly cross-sectional regressions, using scaled quintile ranks of the signals. The outcome is [-1,+1] buy-and-hold return relative to a matched size/book-to-market/momentum portfolio. Models include accruals; models 4–6 additionally include SUE, size, share price, analyst forecast count and turnover. No firm or industry FE are specified in these principal regressions. Inference is based on the time series of quarterly coefficients in the Fama–MacBeth manner.
+
+### Implication for Paper 2
+
+This separates firm-relative textual measurement from cross-sectional economic validation. It supports retaining cross-firm variation in a longitudinally informed text measure, while also motivating a firm-FE sensitivity check for persistent disclosure characteristics. Our component sentiment is a level within a longitudinally classified text component, not a firm-history-standardized tone surprise. We cannot claim that classification already removes persistent firm-specific sentiment. The variance decomposition in Comment 3 confirms substantial persistent variation.
+
+Source version: May 11, 2009 working paper underlying the 2010 Review of Accounting Studies article. Page references are version-specific; verify published pagination before using pinpoint citations.

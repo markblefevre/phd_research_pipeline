@@ -156,3 +156,15 @@ Term weighting substantially narrows the performance gap between the Harvard and
 The paper finds no significant one-year abnormal return predictability from negative-word portfolios. Its strongest evidence concerns contemporaneous filing reactions and associations with other financial outcomes, not a persistent investment anomaly.
 
 Finally, although the paper introduces multiple finance-specific word categories, substantial overlap exists among negative, uncertainty, and litigious word lists. The authors therefore caution that the additional categories should be used primarily when motivated by a specific research question rather than interpreted as fully independent linguistic constructs.
+
+## Econometric specification and relevance to Paper 2 Comment 3
+
+### Fixed effects and identifying variation
+
+- Section II.D, journal pp. 41–42 (PDF pp. 8–9): the authors include industry dummy variables to control cross-sectional differences, using the Fama–French 48-industry classification for the main regressions. The smaller litigation and material-weakness logit samples use five industries.
+- Table IV, journal p. 52 (PDF p. 19): the principal filing-return regressions use 60 quarterly Fama–MacBeth cross-sections, an intercept and 48-industry dummies, with one-lag Newey–West standard errors. The outcome is [0,3] buy-and-hold excess return relative to the CRSP value-weighted index. Controls include size, book-to-market, share turnover, pre-filing Fama–French alpha, institutional ownership and NASDAQ listing. No firm FE are included in these main regressions.
+- Journal p. 36 (PDF p. 3): misclassified words may proxy for industries or firm attributes rather than genuine sentiment, providing a specific economic reason to account for industry differences.
+
+### Implication for Paper 2
+
+This is a direct precedent for retaining cross-sectional sentiment variation while controlling for industry differences. Our contextual LLM scores may reduce dictionary-specific ambiguity but cannot be assumed to eliminate persistent firm characteristics or measurement error. Industry + fiscal-year FE are a reasonable baseline for disclosure-level associations, with firm + fiscal-year FE providing a complementary within-firm analysis. Our pooled panel estimator with firm-clustered CR1 inference is not the same as their Fama–MacBeth estimator; cite the economic precedent, not identical inference.

@@ -53,3 +53,17 @@ Secondary: Market validation of textual measures; document similarity/change
 
 ## Caveats / limitations
 Modification measures capture textual difference rather than meaning or sentiment and use a relatively simple TF-IDF bag-of-words representation. The study uses U.S. 10-Ks from 1997–2006, limiting generalizability to modern, non-U.S., or non-English disclosures. Automated MD&A extraction succeeds for only about 73% of eligible filings. Because 10-Ks are relatively untimely and stock-price reactions occur to the entire filing, it is difficult to isolate the incremental information attributable specifically to MD&A changes.
+
+## Econometric specification and relevance to Paper 2 Comment 3
+
+### Fixed effects and identifying variation
+
+- Section 5.2, footnote 19 (manuscript p. 19; PDF p. 21): the authors explicitly omit firm FE in their determinants analysis because their interest extends beyond within-firm variation and includes persistent firm characteristics. They report robustness to adding firm FE. Year effects and Rogers standard errors address annual commonality and within-firm error correlation, respectively; two-way clustering is a robustness check.
+- Section 6.1, equation (3) (manuscript p. 24; PDF p. 26): absolute three-day market-adjusted CAR is regressed on the MD&A modification score, size, filing delay, new accounting items, absolute earnings-announcement CAR and year dummies. No firm or industry FE appear in this equation. Section 6.2 and Table 5 report inference robust to heteroskedasticity and within-firm error correlation.
+- Section 4 (manuscript pp. 13–15) also shows that cross-firm text similarity varies with industry granularity, supporting the relevance of industry controls.
+
+### Implication for Paper 2
+
+A longitudinal textual measure need not imply a within-firm-only return regression. Brown and Tucker retain cross-firm variation in a measure constructed from consecutive disclosures. This supports industry + fiscal-year FE as a disclosure-level baseline, with firm + year FE as a complementary restriction. Their explicit footnote rationale applies to the determinants analysis, not specifically to the market-reaction equation. Their outcome is absolute CAR and their score measures modification magnitude, not signed component sentiment; the precedent is therefore conceptual rather than an identical model.
+
+Source version: December 2010 manuscript of the 2011 JAR article. Page references above are to this uploaded version, not final journal pagination.
