@@ -125,3 +125,283 @@ All nine files under `data/interim/paper2/regressions/post_feedback/comment3/` (
 - `provenance.json` (source, script, estimator and sample hashes, versions, scaling, validation)
 
 Empirical outputs and provenance reviewed from the user's terminal output; no additional regression required for Comment 3 itself. Manuscript integration and final consolidated advisor response remain pending. Stage 10 D7 remains on hold.
+
+
+---
+
+## Comment 5 — Timing of the return association
+
+**Status (2026-11-27):** empirical investigation complete; further acquisition and exact-close sensitivity not pursued by decision; manuscript integration and consolidated advisor response pending. No additional data acquisition expenditure.
+
+### Verbatim feedback
+
+> The event-day results need more investigation. For new-text sentiment, the association on day -1 is similar in magnitude to that on day +1, while the day 0 estimate is close to zero. You already acknowledge this, but additional qualifications in the prose will not explain the pattern. Please match annual filings to earnings announcements (can you do that?) and identify other important announcements around the event window. Show how far the annual filing follows the earnings announcement and whether the results hold when overlapping announcements are excluded under a stated rule.
+
+### Research design and decision
+
+Investigate whether earnings releases and competing observed financial announcements explain the association around annual EDINET filings. Preserve frozen Stages 1–9 and the Comment 3 common sample, raw sentiment scaling, seven controls, firm clustering and two preferred FE structures. This is a post-feedback sensitivity investigation, not causal identification or a preregistered exercise. Define S3 (exclude any observed financial announcement in [-1,+1]) as the primary robustness sample before examining regression estimates; wider windows are sensitivity checks. Do not purchase broader TDnet data or pursue further exact-close tests at this stage. The user elected to close empirical work on 2026-11-27 and defer drafting the advisor response until all comments are addressed.
+
+### Investigation tracker
+
+| Stage | Status |
+|---|---|
+| C5-A — Financial archive inventory | Complete |
+| C5-B — Annual earnings matching | Complete |
+| C5-C — Calendar and trading-session lags | Complete |
+| C5-D.1 — All observed financial disclosures | Complete |
+| C5-D.2 — Broader TDnet acquisition | Not pursued |
+| C5-E — Exclusion rules | Complete |
+| C5-F.1 — Exclusion regressions | Complete |
+| C5-F.2 — Alternative exact-close convention | Not pursued |
+| C5-G — Manuscript integration / advisor response | Pending |
+
+### C5-A — Existing financial data
+
+J-Quants v2 `fins/summary`, 120 monthly gzip archives October 2016–September 2026, 190,848 unique disclosure numbers, 4,651 security codes; 111-column source schema. Actual disclosure dates 2016-10-01 through 2026-09-30. Source directory `data/raw/paper2/controls/jquants/fins/summary/historical/YYYY/`; acquisition manifest `data/raw/paper2/controls/jquants/manifests/acquisition.jsonl`. 42,160 annual financial statements identified using `DocType.startswith("FYFinancialStatements_")` and `CurPerType == "FY"`. All annual candidate period start/end equal current fiscal-year start/end. Monthly archive coverage does not imply complete issuer or TDnet coverage.
+
+### C5-B — Earnings matching
+
+Exact five-character `secCode = Code`, `curr_periodStart = CurPerSt`, `curr_periodEnd = CurPerEn`; earliest observed annual disclosure timestamp selected, lexical DiscNo tie-breaker only, all candidates retained. JST timestamps parsed with mixed ISO precision. Do not assume later records are corrections or earliest observed record is independently verified first public release. Match status distinguishes strictly prior, equal timestamp, subsequent only and unmatched. No imputation. 35,409 candidate rows across 33,046 filings. All candidate timestamps on or after period end.
+
+
+| sample   |   filings |   firms |   strictly_prior |   same_timestamp |   subsequent_only |   unmatched |   unique_match |   multiple_matches |
+|:---------|----------:|--------:|-----------------:|-----------------:|------------------:|------------:|---------------:|-------------------:|
+| full     |     33046 |    4351 |            32988 |                4 |                20 |          34 |          30745 |               2267 |
+| car      |     30926 |    4212 |            30883 |                3 |                17 |          23 |          28754 |               2149 |
+| baseline |     22266 |    4103 |            22242 |                3 |                10 |          11 |          20706 |               1549 |
+
+
+Baseline: 22,255 matched (99.9506%), 22,242 strictly prior (99.8922%). Ten subsequent-only matches occur later on the same calendar day. Three equal-timestamp cases are not strictly prior. 11 unmatched filings remain explicitly unknown for annual matching.
+
+### C5-C — Lag and calendar validation
+
+Reuse `src/market_reaction/event_trading_dates.py` Stage 7B assignment. On a trading day, timestamps at or before close map to same session; after close map to next session; non-trading days map to next session. Close 15:00 JST before 2024-11-05, 15:30 thereafter. Merged TOPIX calendar `data/raw/paper2/market/topix_daily_merged.csv` extends original 2,440 sessions (2016-09-28–2026-09-25) to 2,464 (through 2026-10-30), with no removed or inserted historical sessions. All 32,126 mapped EDINET dates and rules reproduced exactly, including all 22,266 baseline filings. Baseline: 15,000 at/before close, 7,266 after close. Calendar equivalence demonstrated for existing filing assignments, not all conceivable dates. No production files altered.
+
+Lag = filing minus earliest observed annual announcement, in calendar days or effective session indices. Summary restricted to strictly prior timestamps; session lag may be zero. Positive session lag means announcement precedes filing session. The overlap inventory uses the opposite sign (announcement minus filing).
+
+
+| measure                 |     n |    mean |    std |    min |     p01 |     p05 |     p25 |     p50 |     p75 |     p95 |     p99 |      max |
+|:------------------------|------:|--------:|-------:|-------:|--------:|--------:|--------:|--------:|--------:|--------:|--------:|---------:|
+| first_calendar_lag_days | 22242 | 45.1379 | 6.8537 | 0.0000 | 30.0000 | 36.0000 | 42.0000 | 45.0000 | 48.0000 | 57.0000 | 63.0000 | 155.0000 |
+| first_session_lag       | 22242 | 31.0107 | 4.4505 | 0.0000 | 21.0000 | 25.0000 | 29.0000 | 31.0000 | 33.0000 | 38.0000 | 42.0000 | 105.0000 |
+
+
+Only 41 of 22,242 strictly prior matched baseline filings (0.1843%) have a session lag of ten or fewer; 23 have lag at most one. Initial earnings releases are generally well separated from annual reports. The observed overlap count (below) also includes equal-timestamp and subsequent-only candidates where relevant.
+
+### C5-D.1 — Overlapping financial announcements
+
+Match all observed financial records by security code, independently of fiscal period, within ±10 effective trading sessions. Retain all records and classify annual/quarterly results, earnings and dividend forecast revisions, and other-period results. Same-period annual flags are nested within annual results; earliest and additional same-period records are retained separately. Counts are distinct filings, not additive across categories or days. Coverage flag reflects archive date boundaries, not proof of exhaustive issuer disclosure coverage.
+
+
+| category                   |   day_m1 |   day_0 |   day_p1 |   window_m1_p1 |
+|:---------------------------|---------:|--------:|---------:|---------------:|
+| additional_same_period     |       79 |     163 |       38 |            279 |
+| annual_results             |       89 |     188 |       39 |            314 |
+| any_financial              |      115 |     226 |       57 |            390 |
+| dividend_forecast_revision |        9 |      12 |        2 |             23 |
+| earliest_same_period       |       10 |      26 |        0 |             36 |
+| earnings_forecast_revision |       15 |      17 |        8 |             40 |
+| other_period_results       |        0 |       0 |        0 |              0 |
+| quarterly_results          |       12 |      33 |        9 |             51 |
+| same_period_annual         |       89 |     188 |       38 |            314 |
+
+
+
+| window         |   overlap_filings |   unknown |   overlap_records |
+|:---------------|------------------:|----------:|------------------:|
+| window_m1_p1   |               390 |         0 |               465 |
+| window_m2_p2   |               476 |         0 |               566 |
+| window_m3_p3   |               538 |         0 |               632 |
+| window_m5_p5   |               657 |         1 |               765 |
+| window_m10_p10 |               893 |        14 |              1047 |
+
+
+Primary window: 390 filings (1.7515%); 465 filing-disclosure pairs. Same-period annual overlap: 314 (1.4102%); earliest only category: 36 (0.1617%); additional category: 279 (1.2530%). Expansion to all financial categories adds 76 distinct filings. Exactly-at-close diagnostic: 129 pairs across 118 filings within the primary window. No alternative timing assignment was estimated. The day-0 concentration of financial announcements contrasts with the weak day-0 sentiment slope, but frequencies alone cannot rule out confounding.
+
+### C5-E — Exclusion sample rules
+
+
+| sample   | rule                                                              |     N |   excluded |   firms |
+|:---------|:------------------------------------------------------------------|------:|-----------:|--------:|
+| S0       | Unmodified baseline                                               | 22266 |          0 |    4103 |
+| S1       | No earliest same-period annual overlap [-1,+1]                    | 22230 |         36 |    4102 |
+| S2       | No same-period annual overlap [-1,+1]                             | 21952 |        314 |    4094 |
+| S3       | No observed financial overlap [-1,+1]                             | 21876 |        390 |    4094 |
+| S4       | No observed financial overlap [-3,+3]                             | 21728 |        538 |    4092 |
+| S5       | No observed financial overlap [-5,+5] and complete archive window | 21608 |        658 |    4092 |
+
+
+All samples nested in frozen baseline; S5 removes one incomplete archive-window observation in addition to observed overlaps. Exclusions do not depend on sentiment or realized return. S3 retains 98.25% of original filings. No extra exclusion of unmatched annual records was included in the executed inventory.
+
+### C5-F.1 — Estimation and results
+
+Reuse `run_comment3_fe_comparison.py` adapter and `src/pipeline/stages/stage9_robustness.py`. Raw sentiment slopes, seven controls as in Comment 3, S17 industry + fiscal-year FE and firm + fiscal-year FE, firm-clustered CR1 and Student-t G−1 inference. Retain baseline SDs (unchanged 0.2458579884, revised 0.2748820735, new 0.3307666785); bps per SD = 100 × slope × SD. Daily abnormal returns converted to percentage points and checked against cumulative outcomes. Five distinct outcomes (AR[-1], CAR[0,0], AR[+1], CAR[0,+1], CAR[-1,+1]); 60 regressions plus 12 regressions on AR[+1]−AR[-1] to test timing differences with clustered covariance. Separate nine-test Holm families for CAR and daily slopes and contrasts per sample/model, three-test timing family. Not manuscript-wide correction.
+
+All validation gates reported passed, including frozen inputs, original Comment 3 baseline replication, sample sizes and no unintended attrition. Values below are rounded from the uploaded machine-readable outputs, not new estimation.
+
+#### Three-day new-text sentiment coefficients
+
+
+| sample   | model           |     N |   coef |     se |      p |   p_holm_9_car |   effect_per_sd_bps |
+|:---------|:----------------|------:|-------:|-------:|-------:|---------------:|--------------------:|
+| S0       | industry17_year | 22266 | 0.2145 | 0.0921 | 0.0199 |         0.1795 |              7.0935 |
+| S0       | firm_year       | 22266 | 0.2453 | 0.1133 | 0.0304 |         0.2739 |              8.1129 |
+| S1       | industry17_year | 22230 | 0.2055 | 0.0908 | 0.0236 |         0.2127 |              6.7985 |
+| S1       | firm_year       | 22230 | 0.2423 | 0.1111 | 0.0292 |         0.2630 |              8.0142 |
+| S2       | industry17_year | 21952 | 0.1895 | 0.0908 | 0.0369 |         0.3324 |              6.2688 |
+| S2       | firm_year       | 21952 | 0.2323 | 0.1110 | 0.0365 |         0.3284 |              7.6843 |
+| S3       | industry17_year | 21876 | 0.2053 | 0.0903 | 0.0231 |         0.2080 |              6.7898 |
+| S3       | firm_year       | 21876 | 0.2428 | 0.1102 | 0.0276 |         0.2482 |              8.0313 |
+| S4       | industry17_year | 21728 | 0.2026 | 0.0905 | 0.0252 |         0.2269 |              6.7015 |
+| S4       | firm_year       | 21728 | 0.2501 | 0.1109 | 0.0241 |         0.2173 |              8.2735 |
+| S5       | industry17_year | 21608 | 0.1859 | 0.0906 | 0.0402 |         0.3620 |              6.1495 |
+| S5       | firm_year       | 21608 | 0.2269 | 0.1111 | 0.0412 |         0.3705 |              7.5049 |
+
+
+#### Daily and cumulative comparisons: baseline versus primary exclusion
+
+
+| sample   | model           | window   |    coef |     se |      p |   effect_per_sd_bps |
+|:---------|:----------------|:---------|--------:|-------:|-------:|--------------------:|
+| S0       | industry17_year | [0,0]    |  0.0065 | 0.0542 | 0.9048 |              0.2143 |
+| S0       | industry17_year | [0,+1]   |  0.1336 | 0.0766 | 0.0811 |              4.4190 |
+| S0       | industry17_year | [-1,+1]  |  0.2145 | 0.0921 | 0.0199 |              7.0935 |
+| S0       | industry17_year | AR[-1]   |  0.0809 | 0.0559 | 0.1482 |              2.6745 |
+| S0       | industry17_year | AR[+1]   |  0.1271 | 0.0508 | 0.0124 |              4.2047 |
+| S0       | firm_year       | [0,0]    | -0.0261 | 0.0659 | 0.6917 |             -0.8639 |
+| S0       | firm_year       | [0,+1]   |  0.1155 | 0.0941 | 0.2197 |              3.8217 |
+| S0       | firm_year       | [-1,+1]  |  0.2453 | 0.1133 | 0.0304 |              8.1129 |
+| S0       | firm_year       | AR[-1]   |  0.1297 | 0.0722 | 0.0725 |              4.2912 |
+| S0       | firm_year       | AR[+1]   |  0.1417 | 0.0634 | 0.0256 |              4.6855 |
+| S3       | industry17_year | [0,0]    |  0.0084 | 0.0520 | 0.8709 |              0.2795 |
+| S3       | industry17_year | [0,+1]   |  0.1248 | 0.0734 | 0.0894 |              4.1279 |
+| S3       | industry17_year | [-1,+1]  |  0.2053 | 0.0903 | 0.0231 |              6.7898 |
+| S3       | industry17_year | AR[-1]   |  0.0805 | 0.0565 | 0.1543 |              2.6619 |
+| S3       | industry17_year | AR[+1]   |  0.1163 | 0.0504 | 0.0211 |              3.8485 |
+| S3       | firm_year       | [0,0]    | -0.0234 | 0.0622 | 0.7065 |             -0.7746 |
+| S3       | firm_year       | [0,+1]   |  0.1081 | 0.0887 | 0.2230 |              3.5763 |
+| S3       | firm_year       | [-1,+1]  |  0.2428 | 0.1102 | 0.0276 |              8.0313 |
+| S3       | firm_year       | AR[-1]   |  0.1347 | 0.0713 | 0.0591 |              4.4550 |
+| S3       | firm_year       | AR[+1]   |  0.1315 | 0.0623 | 0.0348 |              4.3509 |
+
+
+#### Direct timing test: new-text slope on AR[+1] minus AR[-1]
+
+
+| sample   | model           |    coef |     se |      p |   p_holm_3 |
+|:---------|:----------------|--------:|-------:|-------:|-----------:|
+| S0       | industry17_year |  0.0463 | 0.0755 | 0.5398 |     1.0000 |
+| S0       | firm_year       |  0.0119 | 0.0964 | 0.9016 |     1.0000 |
+| S1       | industry17_year |  0.0546 | 0.0751 | 0.4669 |     1.0000 |
+| S1       | firm_year       |  0.0223 | 0.0953 | 0.8146 |     1.0000 |
+| S2       | industry17_year |  0.0362 | 0.0752 | 0.6304 |     1.0000 |
+| S2       | firm_year       | -0.0013 | 0.0942 | 0.9892 |     1.0000 |
+| S3       | industry17_year |  0.0359 | 0.0753 | 0.6338 |     1.0000 |
+| S3       | firm_year       | -0.0031 | 0.0939 | 0.9733 |     1.0000 |
+| S4       | industry17_year |  0.0322 | 0.0756 | 0.6700 |     1.0000 |
+| S4       | firm_year       | -0.0081 | 0.0945 | 0.9318 |     1.0000 |
+| S5       | industry17_year |  0.0344 | 0.0756 | 0.6492 |     1.0000 |
+| S5       | firm_year       | -0.0086 | 0.0943 | 0.9273 |     1.0000 |
+
+
+#### Three-day component slopes and pairwise contrasts (S0 and S3)
+
+
+| sample   | model           | term               |    coef |     se |      p |   p_holm_9_car |
+|:---------|:----------------|:-------------------|--------:|-------:|-------:|---------------:|
+| S0       | industry17_year | unchangedSentiment |  0.1365 | 0.1110 | 0.2190 |         1.0000 |
+| S0       | industry17_year | revisedSentiment   |  0.0587 | 0.1484 | 0.6927 |         1.0000 |
+| S0       | industry17_year | newSentiment       |  0.2145 | 0.0921 | 0.0199 |         0.1795 |
+| S0       | firm_year       | unchangedSentiment | -0.0223 | 0.1568 | 0.8869 |         1.0000 |
+| S0       | firm_year       | revisedSentiment   |  0.0955 | 0.1827 | 0.6010 |         1.0000 |
+| S0       | firm_year       | newSentiment       |  0.2453 | 0.1133 | 0.0304 |         0.2739 |
+| S3       | industry17_year | unchangedSentiment |  0.1755 | 0.1082 | 0.1049 |         0.7345 |
+| S3       | industry17_year | revisedSentiment   |  0.1128 | 0.1409 | 0.4234 |         1.0000 |
+| S3       | industry17_year | newSentiment       |  0.2053 | 0.0903 | 0.0231 |         0.2080 |
+| S3       | firm_year       | unchangedSentiment | -0.0117 | 0.1562 | 0.9404 |         1.0000 |
+| S3       | firm_year       | revisedSentiment   |  0.1438 | 0.1742 | 0.4092 |         1.0000 |
+| S3       | firm_year       | newSentiment       |  0.2428 | 0.1102 | 0.0276 |         0.2482 |
+
+
+
+| sample   | model           | contrast                              |   difference |     se |      p |
+|:---------|:----------------|:--------------------------------------|-------------:|-------:|-------:|
+| S0       | industry17_year | newSentiment - unchangedSentiment     |       0.0779 | 0.1446 | 0.5899 |
+| S0       | industry17_year | newSentiment - revisedSentiment       |       0.1558 | 0.1709 | 0.3620 |
+| S0       | industry17_year | revisedSentiment - unchangedSentiment |      -0.0779 | 0.1806 | 0.6664 |
+| S0       | firm_year       | newSentiment - unchangedSentiment     |       0.2676 | 0.1890 | 0.1570 |
+| S0       | firm_year       | newSentiment - revisedSentiment       |       0.1497 | 0.2082 | 0.4720 |
+| S0       | firm_year       | revisedSentiment - unchangedSentiment |       0.1178 | 0.2321 | 0.6117 |
+| S3       | industry17_year | newSentiment - unchangedSentiment     |       0.0298 | 0.1428 | 0.8348 |
+| S3       | industry17_year | newSentiment - revisedSentiment       |       0.0925 | 0.1639 | 0.5726 |
+| S3       | industry17_year | revisedSentiment - unchangedSentiment |      -0.0627 | 0.1751 | 0.7204 |
+| S3       | firm_year       | newSentiment - unchangedSentiment     |       0.2545 | 0.1881 | 0.1760 |
+| S3       | firm_year       | newSentiment - revisedSentiment       |       0.0990 | 0.2008 | 0.6220 |
+| S3       | firm_year       | revisedSentiment - unchangedSentiment |       0.1555 | 0.2245 | 0.4887 |
+
+
+### Interpretation and proposed manuscript integration
+
+- Initial earnings announcements generally precede annual filings by approximately six weeks; observed overlapping financial disclosures are uncommon.
+- S3 three-day new slope changes from 0.2145 to 0.2053 (industry FE) and 0.2453 to 0.2428 (firm FE), approximately 4.3% and 1.0% attenuation. Economic magnitudes remain approximately 6.79 and 8.03 bps per baseline SD. All six samples under both FE structures have positive three-day slopes with unadjusted p<0.05; the nine-test CAR Holm correction does not support significance of the new slope in S0/S3. No statistically established new-minus-unchanged difference in S0/S3.
+- Day −1 association remains, day 0 remains near zero, day +1 remains positive. No rejection of equality between day +1 and day −1 new slopes in S0/S3. These are descriptive stability comparisons across nested samples, not formal tests of unchanged coefficients or proof of equal daily slopes.
+- Incorporate a short matching/lag paragraph, financial announcement exclusion rule and compact baseline versus S3 daily/CAR table in the revised manuscript; wider exclusions and complete results can be appendix material. Keep both FE structures consistent with Comment 3. Report unadjusted and adjusted inference appropriately; avoid causal attribution or language implying new text is necessarily new information to investors.
+- No standalone reply to advisor drafted here. Consolidated response and manuscript changes deferred until all comments addressed.
+
+### Limitations and closure decision
+
+Observed financial disclosure summaries are not a comprehensive TDnet announcement archive; share repurchases, M&A, restructuring and other non-financial information may remain confounders. No independent verification of original publication timestamps or correction status. Exactly-at-close releases retain frozen same-session convention; sensitivity test not executed by decision. The pre-filing association mechanism remains unresolved (anticipation, other information and timing ambiguity are possibilities, not findings). Low overlap and stable coefficients support robustness only to observed financial announcements under the stated rule. No further empirical work unless specifically reopened. No additional data purchases.
+
+### Implementation, artifacts and audit trail
+
+Repository `5 Pipeline`; Conda `paper2`. From repository root, scripts (already executed; do not rerun over existing production artifacts):
+
+```bash
+python scripts/paper2/run_comment5_earnings_matching.py
+python scripts/paper2/run_comment5_earnings_lags.py
+python scripts/paper2/run_comment5_financial_overlaps.py
+python scripts/paper2/run_comment5_exclusion_regressions.py
+```
+
+Outputs under `data/interim/paper2/regressions/post_feedback/comment5/`: C5-B root, C5-C `lags/`, C5-D.1 `financial_overlaps/`, C5-F.1 `exclusion_regressions/`. Each has its own `provenance.json`. Frozen dataset SHA-256 `3119bef5e16e042422f7133fea3ae0ab6530bb6cd3f2d54429e64516de30344c`; original sample SHA-256 `df11c2d813d1e8390c2e7a7f9742241c5a750706a56325d38d1a2e508485332c`. Provenance also records input and script fingerprints, archive hashes and rules. The four uploaded output manifests were independently checked against all 23 uploaded CSV byte hashes during preparation of this record; all matched. Frozen repository inputs and raw archives themselves were not available for independent rehashing here; their fingerprints and estimator validation are from production provenance. Uploaded copies with `(1)` suffix for regression coefficients and contrasts correspond to original unsuffixed names.
+
+
+| Stage   | Artifact                              |   Rows | SHA-256                                                          |
+|:--------|:--------------------------------------|-------:|:-----------------------------------------------------------------|
+| C5-B    | earnings_matches.csv                  |  33046 | b8c3a9705bad7324f6cf7634812c2d501e1059595fae0d3f4a5981ada0a003e6 |
+| C5-B    | earnings_candidates.csv               |  35409 | 0775075bfd48bd0482e1128b944e63ac19bc7f39114b76c4062d3f49123fbd9b |
+| C5-B    | matching_coverage.csv                 |      3 | c2baa27324e5c2f6c50ac13b23408ad3336cca1c8a655fec15d6bd5ada523a58 |
+| C5-B    | matching_exceptions.csv               |     58 | aaa021bb668d9b9aa117a3aefae14886bb11bdcb67b8724b23fd40669dfc0a3a |
+| C5-C    | earnings_matches_with_sessions.csv    |  33046 | 50448e5f980701c79870cbe8499c7450f3732335c7fd00949d848c5a5b423751 |
+| C5-C    | earnings_candidates_with_sessions.csv |  35409 | be37335cd0925aee6835f3dd4e15fc5ba788fcec20a877a184ae2bc6b49381dd |
+| C5-C    | lag_summary.csv                       |      6 | f8b4c0fca58f04df5bd0d44520e60236c2d9799237a596d83e22db69ae6d7730 |
+| C5-C    | lag_thresholds.csv                    |     24 | 2789e459b740a688aa47ccf1f61ca266c2cf1e7c9284dd0e42a2097202230bcd |
+| C5-C    | lag_by_group.csv                      |     27 | 168d9da9d867d924bee4f4ab0253f09f9311e6ecf30797f1cf64eb5abad987a9 |
+| C5-C    | annual_overlap_summary.csv            |     36 | 8ab58ea59e79a75abe00510a7ba6212815ad141724493c720b70b252cd36ddd6 |
+| C5-D.1  | financial_disclosure_inventory.csv    | 190848 | d7489046d8a0de3de6cd43daf7552b83b37d9ccd619143478e718e0b717c2838 |
+| C5-D.1  | financial_overlap_events.csv          |   1458 | 635933e580eb2fd8c36be248cb170667fa6071cadfdcc6f439907aac232fabf4 |
+| C5-D.1  | financial_overlap_flags.csv           |  33046 | 0001089536ed6e1d57448c5d3cb7d489f47ebf533b2c831dea3e00d631cb1da2 |
+| C5-D.1  | financial_overlap_summary.csv         |    216 | 65749c9a479e8ed54bfa04120ee7dd0ba6eb761acd5aec61e364f6d0bd7e111c |
+| C5-F.1  | sample_summary.csv                    |      6 | a382cd39d65195df025a93a286c13fe150985c58cb5883a212dd2252f75ac0b9 |
+| C5-F.1  | sample_membership.csv                 |  22266 | 4579839b064e95e84bff9af06672e02cf6b8a63502e38888643ddf37451bed1f |
+| C5-F.1  | coefficients.csv                      |    600 | ddd347275fd001239c75a6863222c1ee62456c1f593f97cd59d6fa076394dc12 |
+| C5-F.1  | sentiment_coefficients.csv            |    180 | c17e1d3b8d8486fd57803ab8a0f3885089bc36561d381cfe3e0625bbe5d56651 |
+| C5-F.1  | new_sentiment_comparison.csv          |     60 | d8c151a0080884156cfb7b75f45edd9f819b8467c5f63e489bd514dd2588db1e |
+| C5-F.1  | coefficient_contrasts.csv             |    180 | ff112cadb9906988ee69ed54d8483729cccb1388d5dc60e0d1c64a3e1a19eee2 |
+| C5-F.1  | joint_wald_tests.csv                  |    120 | dcf05d6976ff94723e49c7bc505f4daa3a8be922c853016769eda1e82e7ac7d3 |
+| C5-F.1  | timing_contrasts.csv                  |     36 | c48252dc4542c31f2b08ac25bff75437cfb665f232bfd72a45fd7cb99fe3f67d |
+| C5-F.1  | estimator_diagnostics.csv             |     60 | dd8a4e2cbfe9590c0e86f84804a02824bcc1aebe29f6eaeaaf36a62ae4ec3b95 |
+
+
+Sample fingerprints (sorted filing IDs joined by newline, no trailing newline):
+
+
+| sample   | sample_sha256                                                    |
+|:---------|:-----------------------------------------------------------------|
+| S0       | df11c2d813d1e8390c2e7a7f9742241c5a750706a56325d38d1a2e508485332c |
+| S1       | 04a8151557cd38e717bfa1f3169364fe4a0361831d8fc6da0ecb8d63f4714eea |
+| S2       | 1689d29e6886fe187b7f71dccf93410127b28fe1bd86ff151594313387137c06 |
+| S3       | 5ece38ac05e3e1d290afacd63e881a9fa7626906c6aaa3f8a57a35b172382a9a |
+| S4       | d82a83fbfc7f3e2e8ab4a7c497d2c1c3e18d9e6c3565fea35e1ad0f83243064b |
+| S5       | 1a942a2a6549cd615f4406004baa4b8afd3c5010db8251aebecddec7596d37a9 |
+
