@@ -2,13 +2,13 @@
 ## From Textual Novelty to Economic Information Change
 
 **Research record | November 19–26, 2026 (New York time)**  
-**Status:** Exploratory research through Stage 10 D5; living document, not a manuscript or independent validation report.
+**Status:** Exploratory research through Stage 10 D6; living document, not a manuscript or independent validation report.
 
 ## 1. Purpose and provenance
 
 This note records research undertaken following Prof. Hamid Boustanifar's November 2026 feedback on Paper 2. It supplements, rather than replaces, the November 1 research design freeze and the existing roadmap. The production Stage 1–9 methodology remains frozen for these experiments. No new CAR regressions were conducted in Stage 10. The five pilot cases are purposively selected diagnostic examples, not an independent test sample.
 
-Evidence basis: prior research discussion and advisor-feedback summary; local D3 diagnostics, D3c reference outputs, D4 reconstructed Japanese passages and manifest; original ABC manifest/API excerpts supplied by the researcher; D5 ZIP containing prompts, responses and run manifest. D5 response classifications and token totals were recomputed from the archive for this note. Earlier ABC outcomes are carried forward from prior research discussion, not independently re-audited here. The original advisor document and earlier regression artifacts should be consulted before preparing an external note.
+Evidence basis: prior research discussion and advisor-feedback summary; local D3 diagnostics, D3c reference outputs, D4 reconstructed Japanese passages and manifest; original ABC manifest/API excerpts supplied by the researcher; D5 ZIP containing prompts, responses and run manifest. D5 and D6 response classifications, selected indices and token totals were recomputed from the archives for this note. D6 context budgets, overlap, prompt hashes and instruction equality were also checked. Earlier ABC outcomes are carried forward from prior research discussion, not independently re-audited here. The original advisor document and earlier regression artifacts should be consulted before preparing an external note.
 
 ## 2. Starting point and advisor feedback
 
@@ -212,6 +212,98 @@ D1 uses about 25% more total tokens than D0; D0 about 50% more than B2. D0 is th
 | H3: explicit structural metadata adds value (D0→D1) | Mixed; occasional additional evidence, no consistent superiority; higher tokens. |
 | H4: additional context introduces irrelevant information risk | Not demonstrated in these five cases; revised instructions generally excluded distractors. Cannot conclude risk absent. |
 
+### 6.5 D6 — Context-length-matched controls (November 26)
+
+**Objective:** separate the effect of context selection from the effect of supplying more text. D5 did not identify these separately. D6 retains the five development cases, the original anchors, the same requested model (`gpt-6-luna`), default inference settings (`{}`), and the exact revised D5 instructions. The actual D5/D6 runners omit the explicit `store=False` used in ABC; no inference effect is established. Model alias/default drift cannot be ruled out.
+
+| Condition | Context selection | Budget |
+|---|---|---|
+| B2 | Original ±2 sentence neighborhoods | Small benchmark |
+| B3 | Symmetric whole-sentence expansion around original anchors | Matched to D0 |
+| C2 | Opposite-year original anchor character-trigram cosine retrieval | Matched to D0 |
+| D0 | Union of original and structurally preferred local paths, without path metadata | Reference |
+| D1 | D0 text plus path metadata | Reference |
+
+`stage10_pilot/run_d6.py` preserves B2 evidence in both controls, matches prior/current Japanese source-character budgets separately, uses whole sentences, retains indices and document order, chooses the nearest achievable budget (ties prefer undershooting), and flags deviations above 10%. C2 uses a ranked prefix of additional candidates, not a global subset optimization. B3 and C2 use no structural scores to rank sentences, but their target budgets are derived from D0. This is a controlled comparison of context-selection procedures, not a pure ablation of structure at exactly identical token counts.
+
+Execution: `python stage10_pilot/run_d6.py` (offline preview), then `python stage10_pilot/run_d6.py --run`. Ten additional requests completed; all ten recorded zero implemented validation errors. All ten reported `needs_more_context=true` (25/25 across D5/D6). The 40 total responses across eight conditions include 15 ABC responses carried forward from prior review. D5/D6 prompts have exactly identical instructions across all 25 requests; the archived prompt hashes and D6 context CSV hash match the manifests. B3 and D0 inputs for case 001 are byte-for-byte identical. No new production modifications or CAR regressions reported.
+
+#### Context budgets and overlap
+
+| Case | D0 characters | B3 characters | C2 characters | B3 overlap with D0 | C2 overlap with D0 |
+|---|---:|---:|---:|---:|---:|
+| 001 | 1,693 | 1,693 | 1,757 | 34/34 | 22/34 |
+| 009 | 2,202 | 2,219 | 2,200 | 27/31 | 19/31 |
+| 046 | 1,095 | 1,092 | 1,118 | 11/26 | 12/26 |
+| 164 | 887 | 914 | 894 | 12/22 | 12/22 |
+| 180 | 2,794 | 2,812 | 2,816 | 26/29 | 19/29 |
+| Total | 8,671 | 8,730 | 8,885 | 110/142 (77.5%) | 84/142 (59.2%) |
+
+All 20 side-specific budget comparisons pass the 10% tolerance. Maximum absolute deviation 4.31%; mean absolute percentage deviation 1.54%. B3 and C2 receive 0.68% and 2.47% more source characters in aggregate than D0, respectively. Overlap measures recovery of D0 sentences, not recall of independently adjudicated economic evidence. Matching characters does not match tokenizer counts, formatting, sentence counts or relevance exactly.
+
+Before viewing responses, expected B3≈D0 in 001 and possibly 180; B3 could reproduce much of 009; 046 and 164 were the critical displaced-context tests. These predictions were recorded after inspecting offline context budgets, not preregistered on independent data.
+
+#### Consolidated directional classifications
+
+| Case | A | B | C | B2 | B3 | C2 | D0 | D1 |
+|---|---|---|---|---|---|---|---|---|
+| 001 | N | N | I | N | N | N | N | N |
+| 009 | M | M | A | A | A | A | A | A |
+| 046 | I | A | A | I | I | I | I | I |
+| 164 | N | N | N | N | N | N | N | N |
+| 180 | F | F | F | I | N | N | I | N |
+
+N neutral; I indeterminate; M mixed; A adverse; F favorable. The revised-instruction conditions show more categorical agreement in this pilot; agreement is not accuracy.
+
+| Case | B3 comparability / lifecycle | C2 comparability / lifecycle | D0 comparability / lifecycle |
+|---|---|---|---|
+| 001 | Comparable / routine_update | Comparable / routine_update | Comparable / routine_update |
+| 009 | Partial / expectation_revised | Partial / expectation_revised | Partial / expectation_revised |
+| 046 | Partial / expectation_revised | Partial / expectation_revised | Partial / expectation_revised |
+| 164 | Comparable / new_to_matched_text | Partial / new_to_matched_text | Changed basis / new_to_matched_text |
+| 180 | Partial / indeterminate | Partial / indeterminate | Partial / indeterminate |
+
+#### Selected evidence (prior / current sentence indices)
+
+| Case | B3 | C2 | D0 |
+|---|---|---|---|
+| 001 | 19,20 / 18,19 | 19,20 / 18,19 | 19,20 / 18,19 |
+| 009 | 15,20 / 20–23 | 15 / 20–22 | 15 / 20–23 |
+| 046 | 93,94 / 134–138 | 108 / 109,134–138 | 108,109 / 134–138 |
+| 164 | 54 / 4,5 | 4,54 / 4,5 | 4–6,54 / 4,5 |
+| 180 | 18,20 / 18,19 | 20 / 19 | 18,20 / 17–19 |
+
+- **001 — Assets:** B3 and D0 receive identical inputs and select identical evidence and classifications, although their wording differs. C2 also recovers the relevant evidence. No demonstrated structural benefit for this easy case; one identical-input repeat cannot establish model reliability. Neutral versus indeterminate remains unresolved.
+- **009 — Recruitment:** B3 recovers prior placement performance and consultant productivity, delayed contribution and current segment revenue (−2.1%) and profit (−56%). D0 recovers the quantitative outcomes but not prior productivity; D1 recovers both. C2 does not select the segment outcome sentence. This favors coherent local context when explanatory information is sequentially organized. Distinguish retrieved evidence from evidence actually selected by the LLM.
+- **046 — Management targets:** B3 retains JGP2017 as the available prior context and recognizes the mismatch; C2 and D0 recover prior JGP2020 introduction (108). D0 also selects the reference to the location of original targets (109); C2's selected current 109 is not the same as prior 109. No new replacement targets disclosed in the relevant current passage. Lexical retrieval can solve the core identity problem without structural modeling; D0 offers additional surrounding evidence.
+- **164 — Merger accounting:** B3 relies on prior footnote 54. C2 retrieves/selects prior 4 and 54; D0 selects 4–6 and 54. D0 recovers fuller evidence of the earlier transition to standalone reporting. C2's partial_match is economically defensible: the current disclosure clarifies omitted pre-merger results, rather than establishing a new change of reporting basis. Do not treat changed_basis as a gold label. Separate comparability of financial figures from change in the reporting basis across disclosures.
+- **180 — Carbon fiber:** All revised conditions retain the carbon-fiber topic and uncertainty over specific project continuity; none selects hydrogen as the corresponding project. B3/C2 neutral versus D0 indeterminate is an unresolved directional-taxonomy issue. The fact of equipment completion does not establish same-project progression or commercial valence.
+
+#### Pre-result D6 hypotheses and assessment
+
+| Hypothesis | Comparison | Exploratory finding |
+|---|---|---|
+| H5 | B3 vs B2 | Expanded local context useful in 009; not uniformly necessary. |
+| H6 | D0 vs B3 | Preliminary support in 046 and 164 for displaced evidence recovery beyond approximately equal context length; not universal. |
+| H7 | D0 vs C2 | Mixed; lexical retrieval also recovers JGP2020 and merger evidence. Structural superiority not established. |
+| H8 | C2 vs B3 | Case-dependent; lexical retrieval helps displaced subjects, contiguous context helps sequential explanations. |
+
+These are qualitative assessments, not statistical tests. D6 weakens the stronger interpretation of D5 H2: structure is a useful candidate retrieval mechanism, not uniquely responsible for improved economic interpretation. No independent adjudication, repeated-run distribution, or population-level accuracy estimates are available.
+
+#### Computational usage
+
+| Condition | Input tokens | Output tokens (includes reasoning) | Total | Relative to D0 |
+|---|---:|---:|---:|---:|
+| B2 | 5,808 | 7,122 | 12,930 | 66.7% |
+| B3 | 11,415 | 6,853 | 18,268 | 94.2% |
+| C2 | 12,985 | 7,181 | 20,166 | 104.0% |
+| D0 | 11,588 | 7,804 | 19,392 | 100.0% |
+| D1 | 15,688 | 8,527 | 24,215 | 124.9% |
+
+API-reported usage across five cases per condition. C2 uses more input tokens than D0 despite similar character budgets; formatting and fragmentation may contribute (not separately tested). These totals exclude local retrieval/structural computation and do not establish dollar costs.
+
+**Decision after D6:** stop iterative experimentation on the original five cases. Retain B3, C2 and D0 as competing candidate methods for independent validation, with B2 as a low-context benchmark. Provisionally exclude D1 from the main validation experiment because of its higher token use and lack of consistent incremental benefit. Do not declare D0 the winner. The economic contribution is the identification of comparable economic information before directional measurement, regardless of which retrieval algorithm ultimately performs best.
+
 ## 7. Emerging research contribution
 
 **Candidate proposition:** Reliable measurement of directional economic information change in consecutive corporate disclosures first requires establishing economic correspondence and comparability.
@@ -221,9 +313,9 @@ Possible paper title: *Beyond Textual Novelty: Measuring Economic Information Ch
 Two separate questions now have preliminary answers:
 
 1. Can structural consistency identify more plausible sentence alignments? Yes in diagnostic examples, but not universally; carbon fiber is a counterexample.
-2. Can these alignments recover economically comparable passages? Candidate evidence recovery is demonstrated, and D5 shows improved subject selection in some cases. Independent accuracy and the incremental role of structure versus length remain untested.
+2. Can these alignments recover economically comparable passages? Candidate evidence recovery is demonstrated, and D5 shows improved subject selection in some cases. D6 supplies preliminary evidence of improved displaced-context recovery relative to expanded neighborhoods at matched character budgets, but not consistent superiority over lexical retrieval. Independent accuracy remains untested.
 
-Candidate architecture: frozen semantic retrieval → local structural paths → union of candidate passages → LLM economic interpretation without path scores (D0) → validated proposition-level measures → document-level aggregation → market reaction tests. Do not force economic identity or directional labels when evidence is insufficient.
+Candidate architecture: frozen semantic retrieval → competing context-selection procedures (B3, C2, D0; B2 benchmark) → LLM economic interpretation without path scores → independently validated proposition-level measures → document-level aggregation → market reaction tests. Do not force economic identity or directional labels when evidence is insufficient.
 
 ## 8. Future economic hypotheses and empirical design
 
@@ -243,14 +335,14 @@ Candidate model: CAR_it = alpha + beta1 Sentiment_it + beta2 Novelty_it + beta3 
 
 | Stage | Planned task / decision |
 |---|---|
-| D6 | Context-budget-matched control: compare D0 against expanded fixed neighborhoods and/or semantic-only retrieval using identical revised instructions and comparable Japanese text/token budget. Preserve anchor coverage, define budget and tie-breaking in advance, record truncation. Distinguish retrieval quality from interpretation quality. |
+| D6 | Complete: B3/C2 versus D0 at matched per-document character budgets. No consistent winner; retain competing methods. |
 | D7 | Freeze candidate methods, prompts, schemas and parameters. Clarify neutral vs indeterminate, economic identity vs numerical comparability, lifecycle vs market novelty, and what triggers needs_more_context. |
 | D8 | Independent human validation on a new representative sample (with optional separate stratified challenge set); blind to conditions and CARs; record inter-rater agreement and adjudication; evaluate evidence fidelity, subject identity, retrieval recall, comparability, direction, uncertainty, irrelevant inclusions. Quantify uncertainty and coverage/abstention. Include repeat model runs on subset. |
 | D9 | Scale only after measurement-validity gate; benchmark runtime/token cost and failure rates; preserve exact versions and hashes. |
 | D10 | Predefine document-level economic-change construction and distinguish direction from magnitude/materiality. Deduplicate overlapping anchors and propositions. |
 | D11 | Common-sample CAR regressions and robust inference; integrate advisor-requested earnings overlap/event timing, FE comparisons and benchmark analyses. |
 
-Do not continue tuning indefinitely on the same five cases. They are development examples, not held-out observations. D6 may use them for engineering checks, but confirmatory evaluation requires new data. Consider whether this becomes a revised Paper 2 or a distinct Paper 3 after discussing scope and feasibility with Hamid. Preserve current Paper 2 results regardless.
+Do not continue tuning indefinitely on the same five cases. They are development examples, not held-out observations. D6 was the final planned engineering experiment on these cases; confirmatory evaluation requires new data. Proposed D8 sample: 100 randomly selected revised sentences plus a separate challenge set of 25 structurally consistent and 25 structurally inconsistent cases. Sample definitions, size/power justification, firm clustering, sampling weights where appropriate and adjudication protocol must be frozen before evaluation; this is a proposal, not an executed sample. Evaluate retrieval recall separately from interpretation conditional on supplied evidence. Avoid showing reviewers condition identities or CARs. D7 must specify budget rules applicable to unseen cases and define abstention versus neutral, subject identity versus reporting comparability, lifecycle versus prior market knowledge, and triggers for additional context. Consider whether this becomes a revised Paper 2 or a distinct Paper 3 after discussing scope and feasibility with Hamid. Preserve current Paper 2 results regardless.
 
 ## 10. Reproducibility and artifact index
 
@@ -266,6 +358,7 @@ Paths relative to repository root `5 Pipeline`, unless specified. Environment `p
 | D3c | `stage10_pilot/build_alignment_blocks.py`; `d_results/alignment_blocks/` (anchor_paths.csv, blocks.csv, summary.csv, manifest, five plots) |
 | D4 | `stage10_pilot/build_d_passages.py`; `d_results/reconstructed_passages/` (aligned_passages.md/jsonl, context_sizes.csv, d_prompts.jsonl, manifest) |
 | D5 | `stage10_pilot/run_d5.py`; `d_results/d5_experiment/` (prompts.jsonl, responses.jsonl, run_manifest.json); archive `stage10_d5_results.zip` |
+| D6 | `stage10_pilot/run_d6.py`; `d_results/d6_experiment/` (prompts.jsonl, context_sizes.csv, manifest.json, responses.jsonl); archive `stage10_d6_results.zip` |
 
 All `d_results/` entries are under `stage10_pilot/`.
 
@@ -279,8 +372,15 @@ Selected provenance hashes:
 - ABC cases: `a6b3b063a319e7772350147fbe283fe1b3d6a627488af3a69b07d91b19b84a53`
 - ABC context: `36a031bcb2483ae09483d41d8ad1814190893fbb6a6fdfc2e196d043096cc730`
 
-D4 run timestamp 2026-11-27 04:15:06 UTC corresponds to November 26 in New York. D5 run manifest and exact outputs are archived. No need to rerun paid requests to review existing evidence.
+- D6 prompts: `d6b62f4057677bf23af173f1f731a13f07942453d0f7513f25c4c8ee9874c085`
+- D6 context sizes: `17491b422430fdc220775f024ac7115cf05c17c6750221de19514436e4e9f0cf`
+- D6 manifest (archive-derived): `043293666865f18fa751a7d141c01418dfcad22e1bd9027bb407fb2a96af63b6`
+- D6 responses (archive-derived): `9cd189d3872d521786a819439272efade1c5db2ca8e84c92bc6c0cfaa5d12750`
+- D6 script (manifest-recorded): `45dd0920933342351164449360e1569f49464d4f919f2d036cf1fb273919790a`
+- D5 responses (archive-derived): `8ed0a51c66a9bf7a0a14abf70e348bcf76b6f02f6d841781e79e4c0a22f87ae6`
+
+D4 run timestamp 2026-11-27 04:15:06 UTC corresponds to November 26 in New York. D5 and D6 manifests and exact outputs are archived. No need to rerun paid requests to review existing evidence.
 
 ## 11. Checkpoint conclusion
 
-Stage 10 has evolved from examining revised-language sentiment into investigating a prior measurement problem: determining which disclosures are economically comparable and what changed between them. Five diagnostic cases establish feasibility and expose failure modes. D0 is the most promising candidate to take into a controlled larger validation study; no claim of population-level accuracy, causal market effect or established literature novelty is warranted. The advisor's original empirical and validation requests remain a parallel priority. Next action: D6 context-matched experiment design, followed by a frozen independent evaluation, and an advisor-facing note that clearly separates evidence from hypotheses.
+Stage 10 has evolved from examining revised-language sentiment into investigating a prior measurement problem: determining which disclosures are economically comparable and what changed between them. Five diagnostic cases establish feasibility and expose failure modes. D6 shows that expanded local context and lexical retrieval can also recover important economic evidence. B3, C2 and D0 should enter a controlled larger validation study with B2 as a benchmark; no claim of population-level accuracy, causal market effect or established literature novelty is warranted. The advisor's original empirical and validation requests remain a parallel priority. Next action: D7 methodology and taxonomy freeze, followed by D8 independent evaluation, and an advisor-facing note that clearly separates evidence from hypotheses.
