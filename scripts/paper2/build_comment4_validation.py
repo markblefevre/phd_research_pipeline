@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Paper 2, Comment 4: generate the blinded main validation email packages.
+"""Paper 2, Comment 4: generate compact blinded validation email packages.
 
 Run from repository root, after freezing the protocol. No API calls, no
 recursive source search, no production writes. Requires pandas, python-docx,
 openpyxl and the existing Stage 9 and Stage 6E helpers.
+Use --compact-existing to reformat existing legacy reader packages without
+resampling or accessing the private answer key.
 """
 from __future__ import annotations
 
@@ -12,6 +14,8 @@ import csv
 import hashlib
 import importlib.metadata
 import json
+import math
+import unicodedata
 import os
 import random
 import re
@@ -219,39 +223,186 @@ def guide_doc(path):
     d.save(path)
 
 
-def materials_doc(path, groups):
-    d=japanese_doc('文章比較 — 判定用資料')
+GROUP_HEAD = re.compile(r'^(G\d{2}) — (判定対象|前年度（文番号付き）|当年度（文番号付き）|前年度（原文全文）|当年度（原文全文）)$')
+QUESTION = re.compile(r'^(Q\d{3})（当年度 C(\d+)）$')
+
+
+def parse_materials(path):
+    groups = []
+    g = None
+    section = None
+    for p in Document(path).paragraphs:
+        text = p.text
+        head = GROUP_HEAD.fullmatch(text) if p.style.name == 'Heading 1' else None
+        if head:
+            group_id, section = head.groups()
+            if section == '判定対象':
+                g = {'group_id': group_id, 'targets': [], 'prior': [], 'current': [], 'raw_prior': [], 'raw_current': []}
+                groups.append(g)
+            require(g is not None and g['group_id'] == group_id, f'Unexpected group heading: {path.name}')
+            continue
+        if g is None:
+            continue
+        if section == '判定対象' and p.style.name == 'Heading 2':
+            m = QUESTION.fullmatch(text)
+            require(m is not None, 'Unexpected question heading')
+            g['targets'].append({'item_id': m[1], 'index': int(m[2]), 'context': []})
+        elif section == '判定対象' and text.startswith('C'):
+            m = re.fullmatch(r'C(\d+)  (.*)', text, re.S)
+            require(m is not None and g['targets'], 'Invalid question context')
+            g['targets'][-1]['context'].append((int(m[1]), m[2]))
+        elif section in ('前年度（文番号付き）', '当年度（文番号付き）'):
+            prior = section.startswith('前')
+            key = 'prior' if prior else 'current'
+            pattern = r'P(\d+)  (.*)' if prior else r'C(\d+)  (?:Q\d{3}  )?(.*)'
+            m = re.fullmatch(pattern, text, re.S)
+            require(m is not None and int(m[1]) == len(g[key]), f'Invalid indexed text in {g["group_id"]}')
+            g[key].append(m[2])
+        elif section in ('前年度（原文全文）', '当年度（原文全文）'):
+            # Page-break-only paragraphs were added between filing groups.
+            if p._p.xpath('.//w:br[@w:type="page"]') and not text.strip():
+                continue
+            g['raw_prior' if section.startswith('前') else 'raw_current'].append(text)
+    require(len(groups) == 15 and len({g['group_id'] for g in groups}) == 15, 'Expected 15 distinct filing groups')
+    ids = []
+    for g in groups:
+        require(all(g[k] for k in ('prior','current','raw_prior','raw_current')), 'Incomplete source material')
+        for t in g['targets']:
+            ids.append(t['item_id'])
+            ix = t['index']
+            require(0 <= ix < len(g['current']), 'Target index out of range')
+            expected = [(j, g['current'][j]) for j in range(max(0,ix-2),min(len(g['current']),ix+3))]
+            require(t['context'] == expected, 'Target context differs from indexed current text')
+    require(len(ids) == 60 and len(set(ids)) == 60, 'Expected 60 distinct questions')
+    return groups
+
+
+def ngrams(text):
+    # Independent, label-free lexical matching; no production retrieval input.
+    text = unicodedata.normalize('NFKC', text).lower()
+    text = ''.join(c for c in text if c.isalnum())
+    return Counter(text[i:i+2] for i in range(len(text)-1))
+
+
+def search_candidates(prior, targets):
+    bags = [ngrams(s) for s in prior]
+    df = Counter(k for b in bags for k in b)
+    weights = {k: math.log((1+len(bags))/(1+n))+1 for k,n in df.items()}
+    def vec(b):
+        return {k:(1+math.log(n))*weights[k] for k,n in b.items() if k in weights}
+    vs = [vec(b) for b in bags]
+    norms = [math.sqrt(sum(v*v for v in b.values())) for b in vs]
+    result = []
+    for text in targets:
+        q = vec(ngrams(text)); norm = math.sqrt(sum(v*v for v in q.values()))
+        scores = [(sum(v*b.get(k,0) for k,v in q.items())/(norm*n) if norm and n else 0, i) for i,(b,n) in enumerate(zip(vs,norms))]
+        # Return candidates in original document order, not similarity rank.
+        result.append(sorted(i for s,i in sorted(scores, key=lambda x:(-x[0],x[1]))[:3] if s>0))
+    return result
+
+
+def raw_lines(value):
+    return value.splitlines() if isinstance(value, str) else value
+
+
+def write_reference(path, g):
+    parts = [g['group_id']+' — 参照資料', '前年度（文番号付き）']
+    parts += [f'P{i}  {t}' for i,t in enumerate(g['prior'])]
+    parts += ['', '当年度（文番号付き）']
+    parts += [f'C{i}  {t}' for i,t in enumerate(g['current'])]
+    parts += ['', '前年度（原文全文）', *raw_lines(g['raw_prior']), '', '当年度（原文全文）', *raw_lines(g['raw_current'])]
+    path.write_text('\n'.join(parts)+'\n', encoding='utf-8-sig')
+
+
+def compact_doc(path, groups):
+    d = japanese_doc('文章比較 — 判定用資料（簡易版）')
+    d.styles['Normal'].paragraph_format.space_after = Pt(2)
     d.add_heading('文章比較 — 判定用資料',0)
-    d.add_paragraph('各グループの判定対象を読み、Excelの同じ問題番号に回答してください。前年度の文番号（P0、P1など）はグループごとに付けています。検索はCtrl+F（MacではCommand+F）、見出しの移動はWordのナビゲーションを利用してください。')
-    d.add_paragraph('各グループには文番号付きの資料と、短い見出しや断片なども含む原文全文を収録しています。原文は必要に応じて参照してください。')
-    d.add_heading('目次',1)
-    for g in groups:
-        d.add_paragraph(g['group_id']+'：'+'、'.join(t['item_id'] for t in g['targets']))
-    for g in groups:
-        d.add_page_break()
+    d.add_paragraph('太字・黄色の当年度の文を判定し、Excelの同じ問題番号に回答してください。前年度の参考候補は、文字の一致を手がかりに機械的に選んだものです。正しい対応箇所とは限りません。候補にない箇所も確認してください。')
+    d.add_paragraph('参照資料フォルダ（Reference）にグループごとの全文があります。Wordまたはテキストエディタで開き、Ctrl+F（MacではCommand+F）で検索できます。対応箇所が十分に確認できないときは、無理に新しい内容とせず「判断困難」を選んでください。')
+    for i,g in enumerate(groups):
+        if i: d.add_page_break()
         d.add_heading(g['group_id']+' — 判定対象',1)
-        for target in g['targets']:
-            idx=target['index']
-            d.add_heading(target['item_id']+f'（当年度 C{idx}）',2)
-            for j in range(max(0,idx-2),min(len(g['current']),idx+3)):
-                p=d.add_paragraph(); p.add_run(f'C{j}  ').bold=True
-                r=p.add_run(g['current'][j])
-                if j==idx: r.bold=True; r.font.highlight_color=WD_COLOR_INDEX.YELLOW
-        d.add_heading(g['group_id']+' — 前年度（文番号付き）',1)
-        for j,text in enumerate(g['prior']):
-            p=d.add_paragraph(); p.add_run(f'P{j}  ').bold=True; p.add_run(text)
-        d.add_heading(g['group_id']+' — 当年度（文番号付き）',1)
-        lookup={t['index']:t['item_id'] for t in g['targets']}
-        for j,text in enumerate(g['current']):
-            p=d.add_paragraph(); p.add_run(f'C{j}  ').bold=True
-            if j in lookup: p.add_run(lookup[j]+'  ').bold=True
-            r=p.add_run(text)
-            if j in lookup: r.bold=True; r.font.highlight_color=WD_COLOR_INDEX.YELLOW
-        for k,heading in [('raw_prior','前年度（原文全文）'),('raw_current','当年度（原文全文）')]:
-            d.add_heading(g['group_id']+' — '+heading,1)
-            for line in g[k].splitlines():
-                d.add_paragraph(line)
+        d.add_paragraph('全文参照：Reference/'+g['group_id']+'.txt')
+        candidates = search_candidates(g['prior'], [g['current'][t['index']] for t in g['targets']])
+        for t, inds in zip(g['targets'], candidates):
+            ix = t['index']
+            d.add_heading(t['item_id']+f'（当年度 C{ix}）',2)
+            for j in range(max(0,ix-1),min(len(g['current']),ix+2)):
+                text = g['current'][j]
+                p = d.add_paragraph(); p.add_run(f'C{j}  ').bold=True
+                r = p.add_run(text)
+                if j==ix: r.bold=True; r.font.highlight_color=WD_COLOR_INDEX.YELLOW
+            p = d.add_paragraph(); p.add_run('前年度の参考候補（文書順・正解ではありません）').bold=True
+            if not inds: d.add_paragraph('候補なし。全文を参照してください。')
+            for j in inds:
+                p=d.add_paragraph(); p.add_run(f'P{j}  ').bold=True; p.add_run(g['prior'][j])
     d.save(path)
+    heads=[p.text.split('（')[0] for p in Document(path).paragraphs if p.style.name=='Heading 2']
+    require(heads==[t['item_id'] for g in groups for t in g['targets']], 'Compact question order mismatch')
+
+
+def compact_guide(source, target):
+    d=Document(source)
+    n=0
+    for p in d.paragraphs:
+        if p.text.startswith('お送りするWordの資料には、'):
+            p.text='判定用のWord資料には、グループごとに当年度の対象文とその前後の文章、前年度の参考候補が記載されています。色や太字で示した判定対象の文を読み、同じ問題番号のExcelの回答欄に分類を入力してください。Referenceフォルダにはグループごとの前年度・当年度の全文があります。'; n+=1
+        elif p.text.startswith('3. 具体的な内容がある場合は、'):
+            p.text='3. 具体的な内容がある場合は、前年度の参考候補を確認してください。候補は文字の一致を手がかりに選んだもので、正しい対応箇所とは限りません。必要に応じてReferenceフォルダの該当グループの全文をWordまたはテキストエディタで開き、Ctrl+F（MacではCommand+F）で検索してください。新しい内容と判断する前には、候補以外の関連箇所も確認してください。十分に確認できなければ「判断困難」を選んでください。'; n+=1
+    require(n==2,'Guide format changed; inspect without opening answer key')
+    d.save(target)
+
+
+def verify_workbook(path, reader, groups):
+    w=load_workbook(path, read_only=True)
+    try:
+        require(w.sheetnames==['回答'], 'Unexpected workbook sheets')
+        s=w['回答']; require(s['B1'].value==reader,'Reader ID mismatch')
+        require(s['B2'].value is None, 'Workbook already has elapsed time; stop')
+        rows=list(s.iter_rows(min_row=5,values_only=True))
+        require([(r[0],r[1]) for r in rows]==[(g['group_id'],t['item_id']) for g in groups for t in g['targets']], 'Workbook question mismatch')
+        require(all(all(v is None for v in r[2:5]) for r in rows),'Workbook already contains annotations; stop')
+    finally: w.close()
+
+
+def compact_existing():
+    SOURCE = OUTPUT / "reader_package"
+    DEST = OUTPUT / "reader_package_compact"
+    require(not DEST.exists(), f'Output already exists: {DEST}')
+    # Source of this revision is only the previously distributed-format blind files.
+    os.umask(0o077)
+    stage=Path(tempfile.mkdtemp(prefix='.compact_',dir=OUTPUT))
+    canonical=None; source_hashes={}
+    try:
+        for reader in READERS:
+            print('Repackaging',reader,flush=True)
+            src=SOURCE/reader; out=stage/reader; out.mkdir(); (out/'Reference').mkdir()
+            groups=parse_materials(src/'AnnotationMaterials_JP.docx')
+            by_group={g['group_id']:g for g in groups}
+            if canonical is None: canonical=by_group
+            else: require(by_group==canonical,'Readers have different underlying source material')
+            verify_workbook(src/'AnnotationResponses.xlsx',reader,groups)
+            for f in ('AnnotationMaterials_JP.docx','AnnotationGuide_JP.docx','AnnotationResponses.xlsx'):
+                source_hashes[f'{reader}/{f}']=digest(src/f)
+            compact_guide(src/'AnnotationGuide_JP.docx',out/'AnnotationGuide_JP.docx')
+            compact_doc(out/'AnnotationMaterials_JP.docx',groups)
+            shutil.copy2(src/'AnnotationResponses.xlsx',out/'AnnotationResponses.xlsx')
+            require(digest(src/'AnnotationResponses.xlsx')==digest(out/'AnnotationResponses.xlsx'),'Workbook changed')
+            for g in groups: write_reference(out/'Reference'/f'{g["group_id"]}.txt',g)
+        files={str(p.relative_to(stage)):digest(p) for p in sorted(stage.rglob('*')) if p.is_file()}
+        manifest={'created_utc':datetime.now(timezone.utc).isoformat(),'revision':'compact presentation only; no redraw; independent character-bigram TF-IDF cosine search aids, top three nonzero matches in document order; no production retrieval or labels accessed','source_reader_package_sha256':source_hashes,'compact_reader_package_sha256':files,'script_sha256':digest(Path(__file__)),'readers':list(READERS),'filings':15,'questions':60,'original_package_preserved':True,'response_workbooks_byte_identical':True,'complete_reference_text':'indexed prior/current and original text copied from blinded Word materials; UTF-8 BOM text files','question_context':'one neighboring sentence on either side in compact view; full context in Reference','search_assistance_limitation':'lexical candidates may anchor human judgments; not independent retrieval evaluation; document this change before annotation'}
+        (stage/'presentation_revision_manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+        require(not DEST.exists(),'Output appeared during generation')
+        stage.rename(DEST)
+    finally:
+        if stage.exists(): shutil.rmtree(stage)
+    print('Complete: 15 filing pairs, 60 unchanged questions per reader.')
+    print('Original reader packages and private artifacts unchanged.')
+    print('Distribute only individual reader folders under:',DEST)
+    print('Review compact Word page count and search usability before sending.')
+
+
 
 
 def workbook(path, reader, groups):
@@ -305,7 +456,12 @@ def git_commit():
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--confirm-protocol',action='store_true',help='Confirm fixed 15-filing design, seed, no exclusions, and native-first consensus rule in script; no redraw.')
+    ap.add_argument('--compact-existing',action='store_true',help='Reformat existing blank legacy reader packages; no resampling or private reads.')
     args=ap.parse_args()
+    if args.compact_existing:
+        if args.confirm_protocol: ap.error('Choose --compact-existing OR --confirm-protocol, not both.')
+        compact_existing()
+        return
     if not args.confirm_protocol: ap.error('Read protocol and reference rule, then pass --confirm-protocol to freeze and draw.')
     for p in [STAGE9,SENTENCES,SPLITTER,GUIDE,PROTOCOL,PROMPT]: require(p.is_file(),f'Required source missing: {p}')
     require(hashlib.sha256(PROMPT.read_text(encoding='utf-8-sig').encode()).hexdigest()==EXPECTED_PROMPT,'Production prompt hash mismatch')
@@ -332,7 +488,11 @@ def main():
             folder=rp/reader; folder.mkdir()
             print(f'Generating blinded reader package {reader}...',flush=True)
             guide_doc(folder/'AnnotationGuide_JP.docx')
-            materials_doc(folder/'AnnotationMaterials_JP.docx',order)
+            compact_guide(folder/'AnnotationGuide_JP.docx',folder/'AnnotationGuide_JP.docx')
+            compact_doc(folder/'AnnotationMaterials_JP.docx',order)
+            (folder/'Reference').mkdir()
+            for g in order:
+                write_reference(folder/'Reference'/f'{g["group_id"]}.txt',g)
             workbook(folder/'AnnotationResponses.xlsx',reader,order)
             # Reopen both Word files and verify target headings in materials.
             Document(folder/'AnnotationGuide_JP.docx')
@@ -341,7 +501,7 @@ def main():
             require(heads==[t['item_id'] for g in order for t in g['targets']], 'Materials question order mismatch')
         write_csv(pr/'validation_answer_key.csv',key)
         write_csv(pr/'validation_selected_filings.csv',filings)
-        manifest={'created_utc':datetime.now(timezone.utc).isoformat(),'protocol_version':'0.3; frozen design decisions in this manifest','seed':SEED,'filing_draw_size':M_DRAW,'filing_population':len(frame),'sentence_population_excluding_model_uncertain':sum(PRIMARY[k] for k in STRATA),'realized_items':len(key),'realized_counts':dict(Counter(r['label'] for r in key)),'selected_filing_ids':ids,'reader_group_orders':orders,'reader_roles':{'R01':'native reader','R02':'native reader','R03':'researcher'},'reference_rule':REFERENCE,'calibration':'skipped; synthetic guide examples only','accessibility_exclusions':[],'sampling':'SRSWOR filings; one uniformly drawn sentence per available principal production label per filing; no replacement or redraw','inclusion_probability':'(15/22266)/N_fh','weight':'(22266/15)*N_fh','search':'Word Find; complete original and indexed prior/current text; no model retrieval hints','max_minutes_per_reader':240,'missing_treatment':'blank = incomplete; human uncertain is a valid response; unresolved reference reported explicitly','source_sha256':{str(p.relative_to(ROOT)):digest(p) for p in [SPLITTER,GUIDE,PROTOCOL,Path(__file__).resolve(),ROOT/'scripts/paper2/build_stage6e_validation_sample.py']},'stage9_sha256':EXPECTED_DATA,'baseline_sample_sha256':EXPECTED_SAMPLE,'classification_csv_sha256':source_hash,'production_prompt_normalized_sha256':EXPECTED_PROMPT,'full_counts':FULL,'baseline_counts':PRIMARY,'git_commit':git_commit(),'python':sys.version,'packages':{k:importlib.metadata.version(k) for k in ['pandas','python-docx','openpyxl']},'reader_package_sha256':{str(p.relative_to(rp)):digest(p) for p in sorted(rp.glob('*/*'))}}
+        manifest={'created_utc':datetime.now(timezone.utc).isoformat(),'protocol_version':'0.3; frozen design decisions in this manifest','seed':SEED,'filing_draw_size':M_DRAW,'filing_population':len(frame),'sentence_population_excluding_model_uncertain':sum(PRIMARY[k] for k in STRATA),'realized_items':len(key),'realized_counts':dict(Counter(r['label'] for r in key)),'selected_filing_ids':ids,'reader_group_orders':orders,'reader_roles':{'R01':'native reader','R02':'native reader','R03':'researcher'},'reference_rule':REFERENCE,'calibration':'skipped; synthetic guide examples only','accessibility_exclusions':[],'sampling':'SRSWOR filings; one uniformly drawn sentence per available principal production label per filing; no replacement or redraw','inclusion_probability':'(15/22266)/N_fh','weight':'(22266/15)*N_fh','search':'Independent character-bigram TF-IDF cosine suggestions: top three nonzero matches in prior document order; no production retrieval hints or labels; complete original and indexed prior/current text in searchable Reference files. Possible anchoring bias.','max_minutes_per_reader':240,'missing_treatment':'blank = incomplete; human uncertain is a valid response; unresolved reference reported explicitly','source_sha256':{str(p.relative_to(ROOT)):digest(p) for p in [SPLITTER,GUIDE,PROTOCOL,Path(__file__).resolve(),ROOT/'scripts/paper2/build_stage6e_validation_sample.py']},'stage9_sha256':EXPECTED_DATA,'baseline_sample_sha256':EXPECTED_SAMPLE,'classification_csv_sha256':source_hash,'production_prompt_normalized_sha256':EXPECTED_PROMPT,'full_counts':FULL,'baseline_counts':PRIMARY,'git_commit':git_commit(),'python':sys.version,'packages':{k:importlib.metadata.version(k) for k in ['pandas','python-docx','openpyxl']},'reader_package_sha256':{str(p.relative_to(rp)):digest(p) for p in sorted(rp.rglob('*')) if p.is_file()}}
         (pr/'validation_manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
         # Publish only after all packages validate. Existing empty dirs are allowed.
         for dest in (readers,private):
